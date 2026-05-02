@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Types } from "mongoose";
 import { dbConnect } from "@/app/lib/db";
-import { Product, Transaction } from "@/app/lib/models";
+import { Category, Product, Transaction } from "@/app/lib/models";
 import { getShopId } from "@/app/lib/shop";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +39,20 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (Number.isFinite(body?.stockQty) && body.stockQty >= 0) {
       update.stockQty = Math.floor(body.stockQty);
     }
+
+    // categoryId: null clears it; a valid owned id sets it; missing key leaves it untouched.
+    if ("categoryId" in body) {
+      if (body.categoryId === null) {
+        update.categoryId = null;
+      } else if (typeof body.categoryId === "string" && Types.ObjectId.isValid(body.categoryId)) {
+        const owned = await Category.exists({ _id: body.categoryId, shopId });
+        if (!owned) return NextResponse.json({ error: "invalid category" }, { status: 400 });
+        update.categoryId = new Types.ObjectId(body.categoryId);
+      } else {
+        return NextResponse.json({ error: "invalid category" }, { status: 400 });
+      }
+    }
+
     const product = await Product.findOneAndUpdate(
       { _id: params.id, shopId }, update, { new: true }
     );

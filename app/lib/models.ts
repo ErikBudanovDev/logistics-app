@@ -1,5 +1,19 @@
 import { Schema, model, models, type InferSchemaType, type Model } from "mongoose";
 
+const CategorySchema = new Schema(
+  {
+    shopId: { type: String, required: true, index: true },
+    name:   { type: String, required: true, trim: true },
+    color:  { type: String, default: null },                                // optional hex like "#00D4A0"
+  },
+  { timestamps: true }
+);
+// Case-insensitive uniqueness so "Drinks" and "drinks" collide.
+CategorySchema.index(
+  { shopId: 1, name: 1 },
+  { unique: true, collation: { locale: "en", strength: 2 } }
+);
+
 const ProductSchema = new Schema(
   {
     shopId:            { type: String, required: true, index: true },
@@ -8,6 +22,7 @@ const ProductSchema = new Schema(
     price:             { type: Number, required: true, min: 0 },          // cents
     stockQty:          { type: Number, required: true, default: 0, min: 0 },
     lowStockThreshold: { type: Number, default: 3, min: 0 },
+    categoryId:        { type: Schema.Types.ObjectId, ref: "Category", default: null, index: true },
   },
   { timestamps: true }
 );
@@ -28,8 +43,12 @@ const TransactionSchema = new Schema({
 TransactionSchema.index({ shopId: 1, at: -1 });
 TransactionSchema.index({ shopId: 1, productId: 1, at: -1 });
 
+export type CategoryDoc    = InferSchemaType<typeof CategorySchema>    & { _id: any };
 export type ProductDoc     = InferSchemaType<typeof ProductSchema>     & { _id: any };
 export type TransactionDoc = InferSchemaType<typeof TransactionSchema> & { _id: any };
+
+export const Category: Model<CategoryDoc> =
+  (models.Category as Model<CategoryDoc>) || model<CategoryDoc>("Category", CategorySchema);
 
 export const Product: Model<ProductDoc> =
   (models.Product as Model<ProductDoc>) || model<ProductDoc>("Product", ProductSchema);

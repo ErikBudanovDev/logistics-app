@@ -2,7 +2,7 @@
 
 import useSWR from "swr";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { formatPrice } from "@/app/lib/format";
 
 type Product = {
@@ -12,16 +12,36 @@ type Product = {
   price: number;
   stockQty: number;
   lowStockThreshold: number;
+  categoryId: string | null;
+};
+
+type Category = {
+  _id: string;
+  name: string;
+  color: string | null;
+  productCount?: number;
 };
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 export default function ProductsPage() {
   const [q, setQ] = useState("");
-  const url = q ? `/api/products?search=${encodeURIComponent(q)}` : "/api/products";
-  const { data, isLoading } = useSWR<{ products: Product[] }>(url, fetcher);
+  // null = "All", "none" = uncategorized, otherwise a category id
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+
+  const productsUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (q) params.set("search", q);
+    if (categoryFilter) params.set("category", categoryFilter);
+    const qs = params.toString();
+    return qs ? `/api/products?${qs}` : "/api/products";
+  }, [q, categoryFilter]);
+
+  const { data, isLoading } = useSWR<{ products: Product[] }>(productsUrl, fetcher);
+  const { data: catData } = useSWR<{ categories: Category[] }>("/api/categories", fetcher);
 
   const products = data?.products ?? [];
+  const categories = catData?.categories ?? [];
 
   return (
     <div className="space-y-4">
@@ -38,6 +58,36 @@ export default function ProductsPage() {
         className="w-full rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-mint"
       />
 
+      {/* Category filter chips. Hidden until at least one category exists. */}
+      {categories.length > 0 && (
+        <div className="-mx-4 px-4 overflow-x-auto">
+          <div className="flex gap-2 min-w-max">
+            <Chip
+              active={categoryFilter === null}
+              onClick={() => setCategoryFilter(null)}
+            >
+              All
+            </Chip>
+            {categories.map((c) => (
+              <Chip
+                key={c._id}
+                active={categoryFilter === c._id}
+                onClick={() => setCategoryFilter(c._id)}
+                color={c.color ?? undefined}
+              >
+                {c.name}
+              </Chip>
+            ))}
+            <Chip
+              active={categoryFilter === "none"}
+              onClick={() => setCategoryFilter("none")}
+            >
+              Uncategorized
+            </Chip>
+          </div>
+        </div>
+      )}
+
       {isLoading && <p className="text-muted text-sm">Loading…</p>}
 
       {!isLoading && products.length === 0 && (
@@ -53,6 +103,7 @@ export default function ProductsPage() {
       <ul className="space-y-2">
         {products.map((p) => {
           const low = p.stockQty <= p.lowStockThreshold;
+          const cat = p.categoryId ? categories.find((c) => c._id === p.categoryId) : null;
           return (
             <li key={p._id}>
               <Link
@@ -61,7 +112,18 @@ export default function ProductsPage() {
               >
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{p.name}</div>
-                  <div className="text-xs text-muted font-mono">{p.sku}</div>
+                  <div className="text-xs text-muted font-mono flex items-center gap-2">
+                    <span>{p.sku}</span>
+                    {cat && (
+                      <span className="flex items-center gap-1 font-sans normal-case">
+                        <span
+                          className="inline-block w-1.5 h-1.5 rounded-full"
+                          style={{ backgroundColor: cat.color ?? "#94A3B8" }}
+                        />
+                        {cat.name}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="text-right pl-3">
                   <div className="font-mono">{formatPrice(p.price)}</div>
@@ -75,5 +137,38 @@ export default function ProductsPage() {
         })}
       </ul>
     </div>
+  );
+}
+
+function Chip({
+  children,
+  active,
+  onClick,
+  color,
+}: {
+  children: React.ReactNode;
+  active: boolean;
+  onClick: () => void;
+  color?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border whitespace-nowrap " +
+        (active
+          ? "bg-navy text-white border-navy"
+          : "bg-white text-ink border-line")
+      }
+    >
+      {color && (
+        <span
+          className="inline-block w-2 h-2 rounded-full"
+          style={{ backgroundColor: color }}
+        />
+      )}
+      {children}
+    </button>
   );
 }

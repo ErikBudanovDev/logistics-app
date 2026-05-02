@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Types } from "mongoose";
 import { dbConnect } from "@/app/lib/db";
-import { Product, Transaction } from "@/app/lib/models";
+import { Category, Product, Transaction } from "@/app/lib/models";
 import { getShopId } from "@/app/lib/shop";
 import { normalizeSku } from "@/app/lib/format";
 
@@ -13,6 +14,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get("search")?.trim() ?? "";
     const lowStock = searchParams.get("lowStock") === "true";
+    const category = searchParams.get("category")?.trim() ?? "";
 
     const query: Record<string, unknown> = { shopId };
     if (search) {
@@ -24,6 +26,12 @@ export async function GET(req: NextRequest) {
     if (lowStock) {
       query.$expr = { $lte: ["$stockQty", "$lowStockThreshold"] };
     }
+    if (category === "none") {
+      query.categoryId = null;
+    } else if (category && Types.ObjectId.isValid(category)) {
+      query.categoryId = new Types.ObjectId(category);
+    }
+
     const products = await Product.find(query).sort({ updatedAt: -1 }).limit(200).lean();
     return NextResponse.json({ products });
   } catch (err) {
@@ -50,6 +58,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "sku and name required" }, { status: 400 });
     }
 
+    // Validate categoryId belongs to this shop. Anything else (null, "", missing) → uncategorized.
+    let categoryId: Types.ObjectId | null = null;
+    const rawCategoryId = body?.categoryId;
+    if (rawCategoryId && typeof rawCategoryId === "string" && Types.ObjectId.isValid(rawCategoryId)) {
+      const owned = await Category.exists({ _id: rawCategoryId, shopId });
+      if (!owned) {
+        return NextResponse.json({ error: "invalid category" }, { status: 400 });
+      }
+      categoryId = new Types.ObjectId(rawCategoryId);
+    }
+
     // Upsert-style: if it exists, return existing (avoid duplicate key panic on stage)
     const existing = await Product.findOne({ shopId, sku });
     if (existing) {
@@ -57,7 +76,7 @@ export async function POST(req: NextRequest) {
     }
 
     const product = await Product.create({
-      shopId, sku, name, price, stockQty: initialQty, lowStockThreshold,
+      shopId, sku, name, price, stockQty: initialQty, lowStockThreshold, categoryId,
     });
 
     if (initialQty > 0) {

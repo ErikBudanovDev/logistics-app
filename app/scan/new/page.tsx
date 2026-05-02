@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { parsePriceToCents } from "@/app/lib/format";
+import CategoryPicker from "@/app/components/CategoryPicker";
 
 export default function NewProductPage() {
   return (
@@ -21,6 +22,7 @@ function NewProductForm() {
   const [priceStr, setPriceStr] = useState("");
   const [qtyStr, setQtyStr] = useState("1");
   const [thresholdStr, setThresholdStr] = useState("3");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +45,7 @@ function NewProductForm() {
           price,
           initialQty: Math.max(0, Math.floor(Number(qtyStr) || 0)),
           lowStockThreshold: Math.max(0, Math.floor(Number(thresholdStr) || 0)),
+          categoryId,
         }),
       });
       const data = await res.json();
@@ -83,6 +86,11 @@ function NewProductForm() {
             className="w-full rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-mint"
           />
         </Field>
+
+        <CategoryPicker
+          value={categoryId}
+          onChange={(id) => setCategoryId(id)}
+        />
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Price">

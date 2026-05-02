@@ -4,6 +4,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatPrice, formatTime, parsePriceToCents } from "@/app/lib/format";
+import CategoryPicker from "@/app/components/CategoryPicker";
 
 type Product = {
   _id: string;
@@ -12,6 +13,7 @@ type Product = {
   price: number;
   stockQty: number;
   lowStockThreshold: number;
+  categoryId: string | null;
 };
 
 type Txn = {
@@ -39,6 +41,7 @@ export default function ProductDetailPage() {
   const [name, setName] = useState("");
   const [priceStr, setPriceStr] = useState("");
   const [thresholdStr, setThresholdStr] = useState("");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +50,7 @@ export default function ProductDetailPage() {
     setName(data.product.name);
     setPriceStr((data.product.price / 100).toFixed(2));
     setThresholdStr(String(data.product.lowStockThreshold));
+    setCategoryId(data.product.categoryId ?? null);
   }, [data?.product]);
 
   async function onSave() {
@@ -62,6 +66,7 @@ export default function ProductDetailPage() {
           name: name.trim(),
           price,
           lowStockThreshold: Math.max(0, Math.floor(Number(thresholdStr) || 0)),
+          categoryId,
         }),
       });
       if (!res.ok) {
@@ -138,6 +143,10 @@ export default function ProductDetailPage() {
             />
           </Field>
         </div>
+        <CategoryPicker
+          value={categoryId}
+          onChange={(id) => setCategoryId(id)}
+        />
         {error && <p className="text-coral text-sm">{error}</p>}
         <div className="flex gap-3 pt-1">
           <button
